@@ -32,6 +32,7 @@ Pronto: o ícone da lua aparece na tela de início e o app abre em tela cheia, c
 - No topo da lista: total de sono do dia, número de sonecas e de mamadas.
 - **📊 Relatório da semana** (de segunda a domingo): gráfico com as horas de sono de cada dia, médias de sono, sonecas e mamadas por dia, soneca mais longa, total de ml de mamadeira e comparação com a semana anterior. As setas ‹ › mostram as semanas passadas. O dia de hoje aparece no gráfico, mas fica fora das médias até terminar.
   O botão **Compartilhar** gera uma imagem do relatório para mandar no WhatsApp ou mostrar ao pediatra.
+- **⚖️ Peso e crescimento**: anote o peso a cada pesagem (data + peso em kg, ex.: 5,32; também aceita gramas, ex.: 5320). O app mostra o gráfico do Emanuel sobre a curva de crescimento da OMS (peso por idade, meninos, 0 a 2 anos), o percentil de cada pesagem, se está dentro do esperado e quantos gramas ele ganhou por dia entre as pesagens. Para excluir uma pesagem, toque nela. Serve para acompanhar; quem avalia é o pediatra.
 
 ## Onde ficam os dados
 

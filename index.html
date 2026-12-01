@@ -143,6 +143,21 @@
   .stats small { display: block; font-size: 13px; margin-top: 4px; }
   .stats .mais { color: #2e9d5b; }
   .stats .menos { color: var(--acordado); }
+  #dlgPeso { max-height: 92vh; overflow-y: auto; }
+  .peso-resumo { background: var(--bg); border-radius: 14px; padding: 12px; margin-bottom: 12px; }
+  .peso-resumo b { font-size: 22px; }
+  .peso-resumo .cls { font-weight: 700; margin-top: 4px; }
+  .cls.ok { color: #2e9d5b; } .cls.atencao { color: var(--acordado); } .cls.alerta { color: var(--danger); }
+  .grafico .cv-faixa { fill: rgba(46, 157, 91, .16); stroke: none; }
+  .grafico .cv-med { fill: none; stroke: #2e9d5b; stroke-width: 1.5; }
+  .grafico .cv-lim { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 3; }
+  .grafico .cv-linha { fill: none; stroke: var(--sono); stroke-width: 2; }
+  .grafico .cv-pt { fill: var(--sono); stroke: var(--card); stroke-width: 1.5; }
+  .legenda { font-size: 12px; line-height: 1.8; }
+  .lg { display: inline-block; width: 18px; height: 8px; vertical-align: middle; margin: 0 3px 0 6px; border-radius: 2px; }
+  .lg-faixa { background: rgba(46, 157, 91, .3); }
+  .lg-med { height: 2px; background: #2e9d5b; }
+  .lg-lim { height: 0; border-top: 2px dashed var(--muted); }
   .escondido { display: none !important; }
 </style>
 </head>
@@ -185,8 +200,31 @@
 </section>
 
 <button class="semana-btn" id="btnSemana">📊 Relatório da semana</button>
+<button class="semana-btn" id="btnPeso">⚖️ Peso e crescimento</button>
 
 <div class="rodape"><button id="btnBackup">Cópia de segurança</button></div>
+
+<!-- Peso e crescimento -->
+<dialog id="dlgPeso">
+  <h2 id="pesoTitulo">Peso</h2>
+  <div class="peso-resumo" id="pesoResumo"></div>
+  <div class="grafico" id="pesoGrafico"></div>
+  <p class="ajuda legenda">
+    <span class="lg lg-faixa"></span> faixa normal (percentil 15 a 85)
+    <span class="lg lg-med"></span> média (percentil 50)
+    <span class="lg lg-lim"></span> limites (percentil 3 e 97)
+  </p>
+  <form id="formPeso">
+    <div class="dois">
+      <div><label for="pData">Data da pesagem</label><input type="date" id="pData" required></div>
+      <div><label for="pKg">Peso (kg)</label><input type="text" inputmode="decimal" id="pKg" placeholder="ex.: 5,32" required></div>
+    </div>
+    <div class="botoes" style="margin-top:10px"><button type="submit" class="ok">Adicionar pesagem</button></div>
+  </form>
+  <ul class="lista" id="pesoLista" style="margin-top:10px"></ul>
+  <p class="ajuda">Comparação com a curva de crescimento da OMS (peso por idade, meninos, 0 a 2 anos). Serve para acompanhar; quem avalia o crescimento é o pediatra.</p>
+  <div class="botoes"><button type="button" class="cancelar" data-fechar>Fechar</button></div>
+</dialog>
 
 <!-- Relatório da semana -->
 <dialog id="dlgSemana">
@@ -276,9 +314,12 @@
   function carregar() {
     try {
       const d = JSON.parse(localStorage.getItem(CHAVE));
-      if (d && Array.isArray(d.sonecas) && Array.isArray(d.mamadas)) return d;
+      if (d && Array.isArray(d.sonecas) && Array.isArray(d.mamadas)) {
+        if (!Array.isArray(d.pesos)) d.pesos = []; // registros antigos não tinham peso
+        return d;
+      }
     } catch (e) {}
-    return { sonecas: [], mamadas: [] };
+    return { sonecas: [], mamadas: [], pesos: [] };
   }
   let dados = carregar();
   function salvar() {
@@ -670,12 +711,143 @@
       const d = JSON.parse(await f.text());
       if (!Array.isArray(d.sonecas) || !Array.isArray(d.mamadas)) throw new Error();
       if (!confirm(`Restaurar a cópia com ${d.sonecas.length} sonecas e ${d.mamadas.length} mamadas? Os registros atuais serão substituídos.`)) return;
+      if (!Array.isArray(d.pesos)) d.pesos = [];
       dados = d;
       $('dlgBackup').close();
       salvar();
     } catch (err) {
       alert('Este arquivo não é uma cópia válida do app Sonecas.');
     }
+  };
+
+  // ---------- peso e crescimento (OMS) ----------
+  // Curva da OMS, peso por idade, meninos, 0 a 24 meses: [L, M, S] por mês completo.
+  // Fonte: WHO Child Growth Standards (tabela publicada pelo CDC: WHO-Boys-Weight-for-age-Percentiles.csv).
+  const OMS_PESO_MENINOS = [[0.3487,3.3464,0.14602],[0.2297,4.4709,0.13395],[0.197,5.5675,0.12385],[0.1738,6.3762,0.11727],[0.1553,7.0023,0.11316],[0.1395,7.5105,0.1108],[0.1257,7.934,0.10958],[0.1134,8.297,0.10902],[0.1021,8.6151,0.10882],[0.0917,8.9014,0.10881],[0.082,9.1649,0.10891],[0.073,9.4122,0.10906],[0.0644,9.6479,0.10925],[0.0563,9.8749,0.10949],[0.0487,10.0953,0.10976],[0.0413,10.3108,0.11007],[0.0343,10.5228,0.11041],[0.0275,10.7319,0.11079],[0.0211,10.9385,0.11119],[0.0148,11.143,0.11164],[0.0087,11.3462,0.11211],[0.0029,11.5486,0.11261],[-0.0028,11.7504,0.11314],[-0.0083,11.9514,0.11369],[-0.0137,12.1515,0.11426]];
+  const MESES_MAX = OMS_PESO_MENINOS.length - 1;
+  const Z = { p3: -1.8808, p15: -1.0364, p50: 0, p85: 1.0364, p97: 1.8808 };
+  const mesesExatos = t => (inicioDoDia(t) - inicioDoDia(BEBE.nascimento.getTime())) / 86400000 / 30.4375;
+  function lms(meses) {
+    const m = Math.min(Math.max(meses, 0), MESES_MAX), i = Math.min(Math.floor(m), MESES_MAX - 1), f = m - i;
+    const a = OMS_PESO_MENINOS[i], b = OMS_PESO_MENINOS[i + 1];
+    return a.map((v, k) => v + (b[k] - v) * f);
+  }
+  const pesoNoZ = (z, meses) => { const [L, M, S] = lms(meses); return M * Math.pow(1 + L * S * z, 1 / L); };
+  const zDoPeso = (kg, meses) => { const [L, M, S] = lms(meses); return (Math.pow(kg / M, L) - 1) / (L * S); };
+  function normal(z) { // distribuição normal acumulada
+    const t = 1 / (1 + 0.3275911 * Math.abs(z) / Math.SQRT2);
+    const erf = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-z * z / 2);
+    return z >= 0 ? (1 + erf) / 2 : (1 - erf) / 2;
+  }
+  function avaliar(p) { // p = pesagem
+    const meses = mesesExatos(p.em);
+    if (meses > MESES_MAX) return null;
+    const z = zDoPeso(p.kg, meses), pc = normal(z) * 100;
+    const txtPc = pc < 1 ? 'abaixo do percentil 1' : pc > 99 ? 'acima do percentil 99' : 'percentil ' + Math.round(pc);
+    let cls, txt;
+    if (z < Z.p3) { cls = 'alerta'; txt = 'Abaixo da curva esperada: vale conversar com o pediatra'; }
+    else if (z < Z.p15) { cls = 'atencao'; txt = 'Na parte baixa da faixa normal'; }
+    else if (z <= Z.p85) { cls = 'ok'; txt = 'Dentro do esperado para a idade'; }
+    else if (z <= Z.p97) { cls = 'atencao'; txt = 'Na parte alta da faixa normal'; }
+    else { cls = 'alerta'; txt = 'Acima da curva esperada: vale conversar com o pediatra'; }
+    return { meses, z, pc, txtPc, cls, txt, mediana: pesoNoZ(0, meses) };
+  }
+  const kgTxt = kg => kg.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 3 }) + ' kg';
+  function idadeTxt(t) {
+    const { meses, dias } = idadeEm(t), partes = [];
+    if (meses) partes.push(meses + (meses === 1 ? ' mês' : ' meses'));
+    if (dias || !meses) partes.push(dias + (dias === 1 ? ' dia' : ' dias'));
+    return partes.join(' e ');
+  }
+  const pesosOrdenados = () => [...dados.pesos].sort((a, b) => a.em - b.em);
+
+  function graficoPeso(lista) {
+    const W = 350, H = 230, esq = 30, dir = W - 8, topo = 10, base = H - 30;
+    const idades = lista.map(p => mesesExatos(p.em));
+    const xMax = Math.min(MESES_MAX, Math.max(6, Math.ceil(Math.max(0, ...idades)) + 2));
+    const yMin = Math.floor(Math.min(pesoNoZ(Z.p3, 0), ...lista.map(p => p.kg)) - 0.3);
+    const yMax = Math.ceil(Math.max(pesoNoZ(Z.p97, xMax), ...lista.map(p => p.kg)) + 0.3);
+    const x = m => esq + (m / xMax) * (dir - esq), y = kg => base - ((kg - yMin) / (yMax - yMin)) * (base - topo);
+    const curva = z => { const pts = []; for (let m = 0; m <= xMax + 1e-9; m += 0.25) pts.push(x(m).toFixed(1) + ',' + y(pesoNoZ(z, m)).toFixed(1)); return pts; };
+    let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Peso comparado à curva da OMS">`;
+    const passoY = yMax - yMin > 10 ? 2 : 1;
+    for (let kg = Math.ceil(yMin); kg <= yMax; kg += passoY) s += `<line class="grade" x1="${esq}" x2="${dir}" y1="${y(kg)}" y2="${y(kg)}"/><text class="txt" x="${esq - 4}" y="${y(kg) + 4}" text-anchor="end">${kg}</text>`;
+    const passoX = xMax <= 12 ? 1 : 2;
+    for (let m = 0; m <= xMax; m += passoX) s += `<text class="txt" x="${x(m)}" y="${base + 14}" text-anchor="middle">${m}</text>`;
+    s += `<text class="txt" x="${(esq + dir) / 2}" y="${base + 27}" text-anchor="middle">idade (meses) · peso em kg</text>`;
+    const alto = curva(Z.p85), baixo = curva(Z.p15).reverse();
+    s += `<polygon class="cv-faixa" points="${alto.concat(baixo).join(' ')}"/>`;
+    s += `<polyline class="cv-lim" points="${curva(Z.p3).join(' ')}"/><polyline class="cv-lim" points="${curva(Z.p97).join(' ')}"/>`;
+    s += `<polyline class="cv-med" points="${curva(0).join(' ')}"/>`;
+    const dentro = lista.filter(p => mesesExatos(p.em) <= xMax);
+    if (dentro.length > 1) s += `<polyline class="cv-linha" points="${dentro.map(p => x(mesesExatos(p.em)) + ',' + y(p.kg)).join(' ')}"/>`;
+    dentro.forEach(p => { s += `<circle class="cv-pt" cx="${x(mesesExatos(p.em))}" cy="${y(p.kg)}" r="4.5"/>`; });
+    return s + '</svg>';
+  }
+
+  function desenharPeso() {
+    const lista = pesosOrdenados();
+    $('pesoTitulo').textContent = 'Peso do ' + BEBE.nome;
+    const ult = lista[lista.length - 1];
+    const res = $('pesoResumo');
+    if (!ult) {
+      res.innerHTML = '<span class="ajuda">Nenhuma pesagem ainda. Coloque o peso do nascimento (com a data de nascimento) e o de cada consulta.</span>';
+    } else {
+      const a = avaliar(ult);
+      res.innerHTML = '<b></b><div class="ajuda" style="margin:2px 0 0"></div><div class="cls"></div>';
+      res.querySelector('b').textContent = kgTxt(ult.kg);
+      res.querySelector('.ajuda').textContent = `em ${dataCurta(ult.em)}, com ${idadeTxt(ult.em)}` + (a ? ` · ${a.txtPc} · média da OMS para a idade: ${a.mediana.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg` : '');
+      const c = res.querySelector('.cls');
+      if (a) { c.className = 'cls ' + a.cls; c.textContent = a.txt; }
+      else c.textContent = 'A curva desta tela vai até 2 anos.';
+    }
+    $('pesoGrafico').innerHTML = graficoPeso(lista);
+    const ul = $('pesoLista');
+    ul.innerHTML = '';
+    [...lista].reverse().forEach(p => {
+      const i = lista.indexOf(p), ant = lista[i - 1], a = avaliar(p);
+      let l2 = `${dataCurta(p.em)} · ${idadeTxt(p.em)}` + (a ? ' · ' + a.txtPc : '');
+      if (ant) {
+        const g = Math.round((p.kg - ant.kg) * 1000), d = Math.round((p.em - ant.em) / 86400000);
+        if (d > 0) l2 += ` · ${g >= 0 ? '+' : ''}${g} g em ${d} ${d === 1 ? 'dia' : 'dias'} (${Math.round(g / d)} g/dia)`;
+      }
+      const li = document.createElement('li');
+      li.innerHTML = '<div class="ic s">⚖️</div><div class="info"><div class="linha1"></div><div class="linha2"></div></div>';
+      li.querySelector('.linha1').textContent = kgTxt(p.kg);
+      li.querySelector('.linha2').textContent = l2;
+      li.onclick = () => {
+        if (!confirm(`Excluir a pesagem de ${kgTxt(p.kg)} em ${dataCurta(p.em)}?`)) return;
+        dados.pesos = dados.pesos.filter(x => x !== p);
+        salvar(); desenharPeso();
+      };
+      ul.appendChild(li);
+    });
+  }
+  const hojeInputData = () => paraInput(Date.now()).slice(0, 10);
+  $('btnPeso').onclick = () => {
+    $('pData').value = hojeInputData();
+    $('pData').max = hojeInputData();
+    $('pData').min = paraInput(BEBE.nascimento.getTime()).slice(0, 10);
+    $('pKg').value = '';
+    desenharPeso();
+    $('dlgPeso').showModal();
+  };
+  $('formPeso').onsubmit = e => {
+    e.preventDefault();
+    const [a, m, d] = $('pData').value.split('-').map(Number);
+    if (!a) return;
+    const em = new Date(a, m - 1, d, 12).getTime();
+    let kg = parseFloat($('pKg').value.replace(/\s/g, '').replace(',', '.'));
+    if (kg > 100) kg = kg / 1000; // digitou em gramas (ex.: 5320)
+    if (!(kg >= 1 && kg <= 30)) { alert('Confira o peso: use quilos, por exemplo 5,32.'); return; }
+    if (em < inicioDoDia(BEBE.nascimento.getTime()) || em > Date.now() + 86400000) { alert('Confira a data da pesagem.'); return; }
+    const mesmoDia = dados.pesos.find(p => inicioDoDia(p.em) === inicioDoDia(em));
+    if (mesmoDia) {
+      if (!confirm(`Já existe uma pesagem em ${dataCurta(em)} (${kgTxt(mesmoDia.kg)}). Trocar por ${kgTxt(kg)}?`)) return;
+      mesmoDia.kg = kg;
+    } else dados.pesos.push({ id: novoId(), em, kg: Math.round(kg * 1000) / 1000 });
+    $('pKg').value = '';
+    salvar(); desenharPeso();
   };
 
   // ---------- relatório da semana ----------
