@@ -345,6 +345,10 @@
       .map(p => ({ de: p.de, ate: s.fim ? Math.min(p.ate || s.fim, s.fim) : p.ate }));
     if (!s.pausas.length) delete s.pausas;
   }
+  // A soneca conta no dia em que TERMINA: o sono noturno é a primeira soneca do dia seguinte.
+  // Enquanto ainda está dormindo, conta no dia de hoje.
+  const diaDaSoneca = (s, agora) => inicioDoDia(s.fim || agora);
+  const viraODia = (s, agora) => inicioDoDia(s.inicio) !== diaDaSoneca(s, agora);
   function textoDespertares(s, agora) {
     const n = pausasDe(s).length;
     if (!n) return '';
@@ -446,12 +450,19 @@
   }
 
   // ---------- tela ----------
-  let diaVisto = inicioDoDia(Date.now());
+  let diaVisto = inicioDoDia(Date.now()), hojeConhecido = diaVisto;
 
   function desenharEstado() {
     const ativa = sonecaAtiva();
     const agora = Date.now();
     const est = $('estado');
+    // app aberto na virada da meia-noite: se estava em "Hoje", passa para o novo dia
+    const hoje = inicioDoDia(agora);
+    if (hoje !== hojeConhecido) {
+      if (diaVisto === hojeConhecido) diaVisto = hoje;
+      hojeConhecido = hoje;
+      desenharDia();
+    }
     $('idade').textContent = textoIdade();
     $('btnPausa').classList.toggle('escondido', !ativa);
     if (ativa && pausaAberta(ativa)) {
@@ -503,7 +514,7 @@
     $('diaData').textContent = dataCurta(ini);
     $('diaSeguinte').disabled = ini >= inicioDoDia(agora);
 
-    const sonecas = dados.sonecas.filter(s => s.inicio >= ini && s.inicio < fim);
+    const sonecas = dados.sonecas.filter(s => diaDaSoneca(s, agora) === ini);
     const mamadas = dados.mamadas.filter(m => m.em >= ini && m.em < fim);
     const total = sonecas.reduce((acc, s) => acc + sonoReal(s, agora), 0);
     $('rTotal').textContent = duracao(total);
@@ -524,9 +535,9 @@
       const r = it.r;
       let l1, l2;
       if (it.tipo === 's') {
-        l1 = r.fim ? `Soneca de ${duracao(sonoReal(r, agora))}` : (pausaAberta(r) ? 'Despertou (soneca pausada)' : 'Dormindo agora…');
+        l1 = r.fim ? `${viraODia(r, agora) ? 'Sono noturno' : 'Soneca'} de ${duracao(sonoReal(r, agora))}` : (pausaAberta(r) ? 'Despertou (soneca pausada)' : 'Dormindo agora…');
         l2 = r.fim ? `${hora(r.inicio)} – ${hora(r.fim)}` : `desde ${hora(r.inicio)} (${duracao(sonoReal(r, agora))} de sono)`;
-        if (r.fim && inicioDoDia(r.fim) !== inicioDoDia(r.inicio)) l2 += ' do dia seguinte';
+        if (viraODia(r, agora)) l2 += ` · dormiu em ${dm(r.inicio)}`;
         const desp = textoDespertares(r, agora);
         if (desp) l2 += ' · ' + desp;
       } else {
@@ -615,7 +626,7 @@
       if (tirarPausas) delete sonecaEditando.pausas;
       ajustarPausas(sonecaEditando);
     } else dados.sonecas.push({ id: novoId(), inicio, fim, obs: $('sObs').value.trim() });
-    diaVisto = inicioDoDia(inicio);
+    diaVisto = inicioDoDia(fim || Date.now());
     $('dlgSoneca').close();
     salvar();
   };
@@ -866,7 +877,7 @@
     const dias = [];
     for (let i = 0; i < 7; i++) {
       const di = somaDias(ini, i), df = somaDias(ini, i + 1);
-      const s = dados.sonecas.filter(x => x.inicio >= di && x.inicio < df);
+      const s = dados.sonecas.filter(x => diaDaSoneca(x, agora) === di);
       const m = dados.mamadas.filter(x => x.em >= di && x.em < df);
       dias.push({
         ini: di, hoje: di === hoje, futuro: di > hoje,
